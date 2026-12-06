@@ -1,0 +1,29 @@
+# Render "Blueprint": tells render.com how to build and run the app.
+# One free web service: Express serves the API and the built React app.
+services:
+  - type: web
+    name: sitesmith-ai
+    runtime: node
+    plan: free
+    buildCommand: npm --prefix server ci && npm --prefix client ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true # Render creates a random secret
+      - key: MONGODB_URI
+        sync: false # you paste your MongoDB Atlas connection string in the Render dashboard
+      - key: OPENROUTER_API_KEY
+        sync: false # you paste your free OpenRouter key in the Render dashboard
+      - key: OPENROUTER_MODEL
+        value: openrouter/free
+      - key: AI_MAX_CONCURRENCY
+        value: "3"
+      - key: DAILY_AI_LIMIT
+        value: "40"
+      - key: MAX_PROJECTS_PER_USER
+        value: "5"

@@ -1,0 +1,22 @@
+{
+  "name": "ai-website-builder",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MERN AI SaaS: describe a website, watch AI build it in React, edit by chat or code, export or publish.",
+  "scripts": {
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install",
+    "db": "mkdir -p .data/db && mongod --dbpath .data/db --port 27018 --bind_ip 127.0.0.1 --logpath .data/mongod.log",
+    "server": "PORT=5100 npm --prefix server run dev",
+    "client": "npm --prefix client run dev",
+    "dev": "concurrently -k -n db,api,web -c gray,blue,magenta \"npm:db\" \"npm:server\" \"npm:client\"",
+    "test": "npm --prefix server test",
+    "build": "npm --prefix client run build",
+    "start": "NODE_ENV=production npm --prefix server start"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
