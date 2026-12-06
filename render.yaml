@@ -5,6 +5,7 @@ services:
     name: sitesmith-ai
     runtime: node
     plan: free
+    region: singapore # closest free region to India
     buildCommand: npm --prefix server ci && npm --prefix client ci --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
