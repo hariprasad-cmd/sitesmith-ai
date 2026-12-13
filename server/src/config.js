@@ -48,6 +48,9 @@ export const config = {
       .split(',')
       .map((m) => m.trim())
       .filter(Boolean),
+    // Optional paid model used when the free model is busy, stalls, errors, or
+    // has already produced a bad answer once. Needs credits on the OpenRouter account.
+    reliableModel: env.OPENROUTER_RELIABLE_MODEL?.trim() || '',
     appName: 'AI Website Builder',
     appUrl: publicUrl || 'http://localhost:5175',
   },

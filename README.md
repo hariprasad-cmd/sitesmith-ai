@@ -98,6 +98,18 @@ If the deploy fails on start, the log says why: `bad auth` means the password in
 Every AI job that starts counts, including ones that fail, and deleting a project
 doesn't give quota back.
 
+### Reliable AI (optional paid backup)
+
+Free OpenRouter models are often busy or slow. With a few dollars of
+[OpenRouter credit](https://openrouter.ai/settings/credits), the app falls back to a
+cheap paid model, set in `OPENROUTER_RELIABLE_MODEL`, only when it needs to: when the
+free model is busy, stalls or errors, and for the retry after the free model wrote a
+broken file or edit.
+
+`render.yaml` sets it to `deepseek/deepseek-v4.1-flash` (about $0.14 in / $0.42 out per
+million tokens, so a full site build costs around a cent). Without credit, the paid
+model is skipped and the app keeps using free models.
+
 ### Keeping the free instance awake
 
 Render's free plan sleeps after 15 minutes without traffic. The
