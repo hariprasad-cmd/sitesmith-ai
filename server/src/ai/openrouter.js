@@ -27,14 +27,15 @@ function friendlyError(status, message = '') {
  *   { type: 'reasoning', text }  "thinking" tokens some free models emit
  *   { type: 'finish', reason }   why the model stopped ("stop", "length", ...)
  */
-export async function* streamChat({ messages, maxTokens = 4000, temperature = 0.7, timeoutMs = TOTAL_TIMEOUT_MS }) {
-  const { apiKey, baseUrl, model, fallbackModels, appName, appUrl } = config.openrouter;
+export async function* streamChat({ messages, maxTokens = 4000, temperature = 0.7, timeoutMs = TOTAL_TIMEOUT_MS, model: modelOverride }) {
+  const { apiKey, baseUrl, fallbackModels, appName, appUrl } = config.openrouter;
+  const model = modelOverride || config.openrouter.model;
   if (!apiKey) throw new AIError('OPENROUTER_API_KEY is not set in server/.env', 500);
 
   // reasoning.effort "low": free "thinking" models otherwise sometimes think for minutes.
   // OpenRouter ignores it for models that don't reason.
   const body = { messages, stream: true, max_tokens: maxTokens, temperature, reasoning: { effort: 'low' } };
-  if (fallbackModels.length) body.models = [model, ...fallbackModels].slice(0, 3);
+  if (!modelOverride && fallbackModels.length) body.models = [model, ...fallbackModels].slice(0, 3);
   else body.model = model;
 
   // Two timers: one resets whenever the model sends real output (idle), one never resets (total).

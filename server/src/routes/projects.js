@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { rateLimit } from 'express-rate-limit';
 import { Project } from '../models/Project.js';
 import { Version } from '../models/Version.js';
+import { AiJob } from '../models/AiJob.js';
 import { HttpError } from '../middleware/errors.js';
 import { requireAuth } from '../middleware/auth.js';
 import { openStream } from '../lib/sse.js';
@@ -37,15 +38,43 @@ const chatSchema = z.object({
 });
 const filesSchema = z.object({ files: z.record(z.string(), z.string()) });
 
-/** Public-demo guard: refuse new AI jobs once today's shared quota is used up. */
-async function checkDailyAiLimit() {
-  if (!config.dailyAiLimit) return;
-  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const used = await Version.countDocuments({ source: 'ai', createdAt: { $gt: since } });
-  if (used >= config.dailyAiLimit) {
-    throw new HttpError(429, 'This demo has reached its free AI limit for today. Please come back tomorrow.');
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DAILY_LIMIT_MESSAGE = 'This demo has reached its free AI limit for today. Please come back tomorrow.';
+const USER_LIMIT_MESSAGE = 'You have used your AI builds for today. Please come back tomorrow.';
+
+/** Count AI jobs started in the last 24 hours (optionally for one user). */
+function aiJobsToday(userId) {
+  const filter = { createdAt: { $gt: new Date(Date.now() - DAY_MS) } };
+  if (userId) filter.user = userId;
+  return AiJob.countDocuments(filter);
+}
+
+/** Early, read-only check: refuse work when today's quota is already used up. */
+async function checkDailyAiLimit(userId) {
+  if (config.dailyAiLimit && (await aiJobsToday()) >= config.dailyAiLimit) {
+    throw new HttpError(429, DAILY_LIMIT_MESSAGE);
+  }
+  if (config.userDailyAiLimit && (await aiJobsToday(userId)) >= config.userDailyAiLimit) {
+    throw new HttpError(429, USER_LIMIT_MESSAGE);
   }
 }
+
+/**
+ * Record an AI job against the quotas before it starts. The row is written
+ * first and counted second, so two requests racing for the last slot can't
+ * both get in. The row stays even if the job fails or the project is deleted.
+ */
+async function reserveAiJob(userId, projectId, kind) {
+  const job = await AiJob.create({ user: userId, project: projectId, kind });
+  const overGlobal = config.dailyAiLimit && (await aiJobsToday()) > config.dailyAiLimit;
+  const overUser = !overGlobal && config.userDailyAiLimit && (await aiJobsToday(userId)) > config.userDailyAiLimit;
+  if (overGlobal || overUser) {
+    await AiJob.deleteOne({ _id: job._id });
+    throw new HttpError(429, overGlobal ? DAILY_LIMIT_MESSAGE : USER_LIMIT_MESSAGE);
+  }
+  return job;
+}
+
 const publishSchema = z.object({ published: z.boolean() });
 
 /** Load a project that belongs to the current user, or 404. */
@@ -70,7 +99,7 @@ router.post('/', async (req, res) => {
   if (config.maxProjectsPerUser && (await Project.countDocuments({ owner: req.userId })) >= config.maxProjectsPerUser) {
     throw new HttpError(403, `This demo allows ${config.maxProjectsPerUser} projects per account. Delete one to create another.`);
   }
-  await checkDailyAiLimit();
+  await checkDailyAiLimit(req.userId);
   const project = await Project.create({
     owner: req.userId,
     name: nameFromPrompt(prompt),
@@ -102,12 +131,15 @@ router.delete('/:id', async (req, res) => {
 // --- AI endpoints (stream progress with Server-Sent Events) ---
 
 router.post('/:id/generate', aiLimiter, async (req, res) => {
-  await checkDailyAiLimit();
   const existing = await findOwned(req, { 'files.path': 1, status: 1 });
   if (existing.files.length) throw new HttpError(409, 'This project is already built. Use the chat to change it.');
 
+  const job = await reserveAiJob(req.userId, existing._id, 'generate');
   const project = await claimProject(existing._id, req.userId);
-  if (!project) throw new HttpError(409, 'This project is already being generated');
+  if (!project) {
+    await AiJob.deleteOne({ _id: job._id }); // nothing ran, so give the slot back
+    throw new HttpError(409, 'This project is already being generated');
+  }
 
   const stream = openStream(res);
   await runInitialGeneration(project, stream);
@@ -116,12 +148,15 @@ router.post('/:id/generate', aiLimiter, async (req, res) => {
 
 router.post('/:id/chat', aiLimiter, async (req, res) => {
   const { message } = chatSchema.parse(req.body);
-  await checkDailyAiLimit();
   const existing = await findOwned(req, { 'files.path': 1 });
   if (!existing.files.length) throw new HttpError(409, 'Generate the website first');
 
+  const job = await reserveAiJob(req.userId, existing._id, 'chat');
   const project = await claimProject(existing._id, req.userId);
-  if (!project) throw new HttpError(409, 'The AI is still working on your last request');
+  if (!project) {
+    await AiJob.deleteOne({ _id: job._id }); // nothing ran, so give the slot back
+    throw new HttpError(409, 'The AI is still working on your last request');
+  }
 
   const stream = openStream(res);
   await runUpdate(project, message, stream);

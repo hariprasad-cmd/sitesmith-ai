@@ -17,7 +17,7 @@ export function notFound(req, _res, next) {
 }
 
 // eslint-disable-next-line no-unused-vars
-export function errorHandler(err, _req, res, _next) {
+export function errorHandler(err, req, res, _next) {
   if (err instanceof ZodError) {
     const details = err.issues.map((i) => ({ field: i.path.join('.'), message: i.message }));
     return res.status(400).json({ message: details[0]?.message || 'Invalid input', details });
@@ -29,7 +29,7 @@ export function errorHandler(err, _req, res, _next) {
     return res.status(413).json({ message: 'Request body is too large' });
   }
   const status = err.status || 500;
-  if (status >= 500 && !config.isTest) console.error(err);
+  if (status >= 500 && !config.isTest) console.error(`[error] ${req.method} ${req.originalUrl}`, err);
   res.status(status).json({
     message: status >= 500 ? 'Something went wrong on the server' : err.message,
     ...(err.details ? { details: err.details } : {}),

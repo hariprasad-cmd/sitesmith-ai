@@ -22,9 +22,15 @@ services:
         sync: false # you paste your free OpenRouter key in the Render dashboard
       - key: OPENROUTER_MODEL
         value: openrouter/free
+      # Paid backup, used only when the free model fails. Needs a few dollars of
+      # OpenRouter credit; without credit the app simply stays on free models.
+      - key: OPENROUTER_RELIABLE_MODEL
+        value: deepseek/deepseek-v4.1-flash
       - key: AI_MAX_CONCURRENCY
         value: "3"
       - key: DAILY_AI_LIMIT
         value: "40"
+      - key: USER_DAILY_AI_LIMIT
+        value: "10"
       - key: MAX_PROJECTS_PER_USER
         value: "5"
