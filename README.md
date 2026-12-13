@@ -4,7 +4,7 @@ Describe a website in plain English and watch AI build it as a React site, step 
 Then keep improving it by chatting with the AI agent or editing the code yourself,
 and export it as a ready-to-run Vite project or publish it to a shareable link.
 
-**Stack:** MongoDB · Express 5 · React 19 (Vite, Tailwind 4) · Sandpack · esbuild · Node 24 · OpenRouter (free models)
+**Stack:** MongoDB · Express 5 · React 19 (Vite, Tailwind 4) · Sandpack · esbuild · Node 22 · OpenRouter (free models)
 
 ## Features
 
@@ -97,7 +97,7 @@ server/src/
 client/src/
   App.jsx (routes), api/client.js (fetch + SSE), context/AuthContext.jsx
   pages/         Home, Auth, Builder, Preview, Community
-  components/builder/  Workspace (Sandpack), ProgressDashboard, ChatPanel, StepTracker, LiveCode, Menus
+  components/builder/  Workspace (Sandpack), ProgressDashboard, ChatPanel, StepTracker, FileTree, BuilderHeader, Menus
   lib/project.js       Sandpack setup + zip export
 ```
 

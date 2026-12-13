@@ -1,5 +1,4 @@
 // Helpers for generated React projects on the client: Sandpack setup and zip export.
-import JSZip from 'jszip';
 
 // Same list the server uses (server/src/ai/prompts.js): Tailwind + Font Awesome.
 export const EXTERNAL_RESOURCES = [
@@ -77,6 +76,8 @@ const slug = (name) => (name || 'website').toLowerCase().replace(/[^a-z0-9]+/g, 
  * Download the project as a ready-to-run Vite app (.zip).
  */
 export async function exportProjectZip(project) {
+  // JSZip is only needed when someone exports, so load it on demand.
+  const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
   const files = project.files;
   zip.file(
