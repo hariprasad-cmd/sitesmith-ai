@@ -35,6 +35,7 @@ export const config = {
   aiMaxConcurrency: Math.max(1, Number(env.AI_MAX_CONCURRENCY) || 3),
   // Limits for a public demo, so strangers can't use up the free AI quota (0 = no limit).
   dailyAiLimit: Number(env.DAILY_AI_LIMIT) || 0, // AI builds + edits per 24 h, across all users
+  userDailyAiLimit: Number(env.USER_DAILY_AI_LIMIT) || 0, // AI builds + edits per 24 h for one account
   maxProjectsPerUser: Number(env.MAX_PROJECTS_PER_USER) || 0,
 
   openrouter: {
@@ -47,6 +48,9 @@ export const config = {
       .split(',')
       .map((m) => m.trim())
       .filter(Boolean),
+    // Optional paid model used when the free model is busy, stalls, errors, or
+    // has already produced a bad answer once. Needs credits on the OpenRouter account.
+    reliableModel: env.OPENROUTER_RELIABLE_MODEL?.trim() || '',
     appName: 'AI Website Builder',
     appUrl: publicUrl || 'http://localhost:5175',
   },

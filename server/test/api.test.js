@@ -262,10 +262,46 @@ describe('projects', () => {
     assert.match(second.body.message, /1 projects per account/);
     config.maxProjectsPerUser = 0;
 
-    config.dailyAiLimit = 1; // earlier tests already created AI versions today
+    config.dailyAiLimit = 1; // earlier tests already started AI jobs today
     const blocked = await agent.post('/api/projects').send({ prompt: 'A site for a yoga club in Pune' });
     assert.equal(blocked.status, 429);
     assert.match(blocked.body.message, /free AI limit for today/);
+    config.dailyAiLimit = 0;
+  });
+
+  test('AI quota: deleting a project does not give quota back, and limits are per user too', async () => {
+    const { config } = await import('../src/config.js');
+    const { AiJob } = await import('../src/models/AiJob.js');
+    const agent = await signup();
+    const { project } = (await agent.post('/api/projects').send({ prompt: 'A site for a pottery studio' })).body;
+    await sse(agent.post(`/api/projects/${project._id}/generate`));
+    assert.equal(await AiJob.countDocuments({ project: project._id }), 1);
+
+    // Deleting the project keeps its AI job on the books.
+    assert.equal((await agent.delete(`/api/projects/${project._id}`)).status, 204);
+    assert.equal(await AiJob.countDocuments({ project: project._id }), 1);
+
+    // One account can't use more than its own daily share.
+    config.userDailyAiLimit = 1;
+    const next = (await agent.post('/api/projects').send({ prompt: 'A site for a candle shop' }));
+    assert.equal(next.status, 429);
+    assert.match(next.body.message, /your AI builds for today/);
+    // ...but another account still can.
+    const other = await signup();
+    assert.equal((await other.post('/api/projects').send({ prompt: 'A site for a candle shop' })).status, 201);
+    config.userDailyAiLimit = 0;
+  });
+
+  test('AI quota: a job that would go over the limit is refused and not counted', async () => {
+    const { config } = await import('../src/config.js');
+    const { AiJob } = await import('../src/models/AiJob.js');
+    const agent = await signup();
+    const { project } = (await agent.post('/api/projects').send({ prompt: 'A site for a bakery in Goa' })).body;
+    const before = await AiJob.countDocuments();
+    config.dailyAiLimit = before; // quota is exactly used up
+    const res = await agent.post(`/api/projects/${project._id}/generate`);
+    assert.equal(res.status, 429);
+    assert.equal(await AiJob.countDocuments(), before);
     config.dailyAiLimit = 0;
   });
 

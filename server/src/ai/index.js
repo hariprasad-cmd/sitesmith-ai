@@ -17,8 +17,7 @@ import { FILE_PATH_RE, RESERVED_PATHS, normalizePath } from '../lib/files.js';
 
 export const isMock = () => config.aiMode === 'mock';
 
-/** Runs a streaming call, forwards chunks to onChunk, returns { text, truncated }. */
-async function collect(options, onChunk = () => {}) {
+async function collectOnce(options, onChunk) {
   let text = '';
   let truncated = false;
   for await (const part of streamChat(options)) {
@@ -27,6 +26,38 @@ async function collect(options, onChunk = () => {}) {
     if (part.type !== 'finish') onChunk(part);
   }
   return { text, truncated };
+}
+
+/** Errors worth retrying on the paid model: busy, timed out, or a server error. Not bad keys or credits. */
+const isTransient = (err) => !err?.status || err.status === 408 || err.status === 429 || err.status >= 500;
+
+/**
+ * Runs a streaming call, forwards chunks to onChunk, returns { text, truncated }.
+ * With OPENROUTER_RELIABLE_MODEL set, a free-model call that is busy, stalls or
+ * errors is retried once on that model, and `reliable: true` goes straight to it
+ * (used when the free model already gave a bad answer once).
+ */
+export async function collect({ reliable = false, ...options }, onChunk = () => {}) {
+  const { reliableModel } = config.openrouter;
+  if (reliable && reliableModel) {
+    try {
+      return await collectOnce({ ...options, model: reliableModel }, onChunk);
+    } catch (err) {
+      if (err.status !== 402 && err.status !== 404) throw err;
+      // No credits or a bad model name on the backup: fall back to the free model.
+    }
+  }
+  try {
+    return await collectOnce(options, onChunk);
+  } catch (err) {
+    if (!reliableModel || !isTransient(err)) throw err;
+    try {
+      return await collectOnce({ ...options, model: reliableModel }, onChunk);
+    } catch (fallbackErr) {
+      // No credits or a bad model name on the backup: report the original problem.
+      throw fallbackErr.status === 402 || fallbackErr.status === 404 ? err : fallbackErr;
+    }
+  }
 }
 
 // The JSON shape the planning prompt asks for.
@@ -71,7 +102,10 @@ export async function planProject(prompt, onChunk) {
   ];
   let lastError;
   for (let attempt = 0; attempt < 2; attempt++) {
-    const { text } = await collect({ messages, maxTokens: 4000, temperature: 0.4, timeoutMs: 3 * 60_000 }, onChunk);
+    const { text } = await collect(
+      { messages, maxTokens: 4000, temperature: 0.4, timeoutMs: 3 * 60_000, reliable: attempt > 0 },
+      onChunk,
+    );
     try {
       return tidyPlan(PlanSchema.parse(extractJson(text)));
     } catch (err) {
@@ -97,6 +131,7 @@ export async function writeFile({ prompt, file, plan, relatedFiles, previousErro
       maxTokens: 16000, // "thinking" tokens count against this too
       temperature: 0.5,
       timeoutMs: 3 * 60_000, // one file should never take longer; a retry is faster than waiting
+      reliable: Boolean(previousError), // the free model already failed this file once
     },
     onChunk,
   );
@@ -143,6 +178,7 @@ export async function reviseProject({ files, history, request, previousErrors },
       maxTokens: 16000,
       temperature: 0.3,
       timeoutMs: 5 * 60_000,
+      reliable: Boolean(previousErrors?.length), // the first attempt left errors behind
     },
     onChunk,
   );
