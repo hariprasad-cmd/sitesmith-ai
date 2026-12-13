@@ -69,3 +69,21 @@ test('autoFixSecurity adds rel=noopener and upgrades http links', () => {
   assert.match(fixed, /rel="me noopener noreferrer"/, "existing rel is kept and extended");
   assert.equal(scanFiles({ '/A.js': fixed }).counts.low, 0);
 });
+
+test('URL imports and computed import() are blocked', () => {
+  const result = scanFiles({
+    '/App.js': [
+      "import a from '//esm.sh/gh/someone/repo/x.js';",
+      "import('https://esm.sh/some-package');",
+      'const name = getName(); import(name);',
+      "import React from 'react';",
+      "const Lazy = React.lazy(() => import('./components/Hero'));",
+    ].join('\n'),
+  });
+  assert.equal(result.status, 'blocked');
+  const found = result.findings.map((f) => `${f.rule}:${f.line}`);
+  assert.ok(found.includes('url-import:1'), found.join());
+  assert.ok(found.includes('url-import:2'), found.join());
+  assert.ok(found.includes('dynamic-import:3'), found.join());
+  assert.ok(!found.some((f) => f.endsWith(':4') || f.endsWith(':5')), 'normal and local lazy imports are fine');
+});

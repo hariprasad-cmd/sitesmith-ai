@@ -16,7 +16,7 @@ import { isMock } from './ai/index.js';
 
 export function createApp() {
   const app = express();
-  if (config.isProd) app.set('trust proxy', 1); // real client IPs behind a load balancer
+  if (config.trustProxy) app.set('trust proxy', config.trustProxy); // real client IPs behind proxies (see config.js)
 
   // Helmet sets safe HTTP headers. Its default Content-Security-Policy is off
   // because the builder previews AI sites (CDN scripts, inline Babel) in an

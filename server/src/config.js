@@ -20,6 +20,22 @@ const apiKey = env.OPENROUTER_API_KEY?.trim() || '';
 // Public address of the app. Render sets RENDER_EXTERNAL_URL automatically.
 const publicUrl = env.APP_URL || env.RENDER_EXTERNAL_URL || '';
 
+/**
+ * How many proxies sit between the internet and this server, so req.ip is the
+ * visitor's address (rate limits are counted per req.ip). Too low and every
+ * visitor shares the proxy's address and one bucket; too high and visitors can
+ * fake their address with an X-Forwarded-For header. Render runs requests through
+ * Cloudflare and two internal load balancers, so it needs 3. Override with
+ * TRUST_PROXY (a number, or "false").
+ */
+function trustProxySetting() {
+  const raw = env.TRUST_PROXY?.trim();
+  if (raw === 'false' || raw === '0') return false;
+  if (raw && /^\d+$/.test(raw)) return Number(raw);
+  if (env.RENDER) return 3;
+  return isProd ? 1 : false;
+}
+
 export const config = {
   port: Number(env.PORT) || 5100,
   mongoUri: env.MONGODB_URI || 'mongodb://127.0.0.1:27018/ai-website-builder',
@@ -27,6 +43,7 @@ export const config = {
   clientOrigin: env.CLIENT_ORIGIN || publicUrl || 'http://localhost:5175',
   isProd,
   isTest,
+  trustProxy: trustProxySetting(),
 
   // "openrouter" = real AI calls; "mock" = canned website, no key needed.
   aiMode: env.AI_MODE || (apiKey ? 'openrouter' : 'mock'),
