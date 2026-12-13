@@ -26,5 +26,7 @@ services:
         value: "3"
       - key: DAILY_AI_LIMIT
         value: "40"
+      - key: USER_DAILY_AI_LIMIT
+        value: "10"
       - key: MAX_PROJECTS_PER_USER
         value: "5"

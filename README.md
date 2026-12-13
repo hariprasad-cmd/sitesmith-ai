@@ -4,7 +4,7 @@ Describe a website in plain English and watch AI build it as a React site, step 
 Then keep improving it by chatting with the AI agent or editing the code yourself,
 and export it as a ready-to-run Vite project or publish it to a shareable link.
 
-**Stack:** MongoDB · Express 5 · React 19 (Vite, Tailwind 4) · Sandpack · esbuild · Node 24 · OpenRouter (free models)
+**Stack:** MongoDB · Express 5 · React 19 (Vite, Tailwind 4) · Sandpack · esbuild · Node 22 · OpenRouter (free models)
 
 ## Features
 
@@ -76,18 +76,40 @@ Set `NODE_ENV=production`, `JWT_SECRET`, `MONGODB_URI`, `OPENROUTER_API_KEY` and
 
 The repo includes a [`render.yaml`](render.yaml) blueprint for [Render](https://render.com)'s free tier:
 
-1. Create a free MongoDB Atlas cluster and copy its connection string.
+1. Create a free MongoDB Atlas cluster. Under **Network Access**, add `0.0.0.0/0`
+   (Render's free plan has no fixed IP). Copy the connection string, put the database
+   user's password in place of `<db_password>`, and add a database name after
+   `.mongodb.net/`, e.g. `.../sitesmith`.
 2. On Render: **New → Blueprint**, pick this repo, then paste `MONGODB_URI` and `OPENROUTER_API_KEY` when asked.
 3. Render builds the React app and starts one Express server for both the API and the UI.
+   `GET /api/health` returns `{"ok":true,"aiMode":"openrouter"}` once the database is connected.
 
-`DAILY_AI_LIMIT` and `MAX_PROJECTS_PER_USER` keep a public demo within the free AI quota.
+If the deploy fails on start, the log says why: `bad auth` means the password in
+`MONGODB_URI` is wrong; `SSL alert number 80` means Atlas is blocking Render's IP.
+
+### Demo limits
+
+| Variable | Default in `render.yaml` | What it does |
+| --- | --- | --- |
+| `DAILY_AI_LIMIT` | 40 | AI builds and chat edits per 24 hours, across all users |
+| `USER_DAILY_AI_LIMIT` | 10 | AI builds and chat edits per 24 hours for one account |
+| `MAX_PROJECTS_PER_USER` | 5 | Projects one account can keep |
+
+Every AI job that starts counts, including ones that fail, and deleting a project
+doesn't give quota back.
+
+### Keeping the free instance awake
+
+Render's free plan sleeps after 15 minutes without traffic. The
+[`keep-awake`](.github/workflows/keep-awake.yml) workflow pings the health check every
+10 minutes. Point it at your own deploy with an `APP_URL` repository variable.
 
 ## Project layout
 
 ```
 server/src/
   app.js, index.js, config.js, db.js
-  models/        User, Project, Version
+  models/        User, Project, Version, AiJob (AI quota ledger)
   routes/        auth.js, projects.js, public.js (published sites + community)
   services/      generation.js  ← the AI pipelines;  siteBuilder.js ← esbuild for published sites
   ai/            openrouter.js (streaming client), prompts.js, codeValidator.js (auto-fixer),
@@ -97,7 +119,7 @@ server/src/
 client/src/
   App.jsx (routes), api/client.js (fetch + SSE), context/AuthContext.jsx
   pages/         Home, Auth, Builder, Preview, Community
-  components/builder/  Workspace (Sandpack), ProgressDashboard, ChatPanel, StepTracker, LiveCode, Menus
+  components/builder/  Workspace (Sandpack), ProgressDashboard, ChatPanel, StepTracker, FileTree, Menus
   lib/project.js       Sandpack setup + zip export
 ```
 
