@@ -141,6 +141,23 @@ test('buildSiteHtml bundles files and maps npm packages to esm.sh', async () => 
   assert.match(csp, /connect-src 'none'/);
   assert.match(csp, /form-action 'none'/);
   await assert.rejects(buildSiteHtml({ title: 'x', files: { '/App.js': "import X from './Nope';" } }), /Cannot find '\.\/Nope'/);
+  // Images only from the hosts the AI uses, so a page can't leak typed data through an image URL.
+  assert.match(csp, /img-src data: blob: https:\/\/images\.unsplash\.com/);
+  assert.ok(!/img-src[^;]*https:(?:\s|;|$)/.test(csp), 'no blanket https: image source');
+});
+
+test('buildSiteHtml refuses code from URLs and odd package names', async () => {
+  const build = (code) => buildSiteHtml({ title: 'x', files: { '/App.js': `${code}\nexport default function App() { return null; }` } });
+  await assert.rejects(build("import x from '//esm.sh/gh/someone/repo/x.js';"), /Importing code from a URL is not allowed/);
+  await assert.rejects(build("import x from 'https://esm.sh/some-package';"), /Importing code from a URL is not allowed/);
+  await assert.rejects(build("const m = () => import('https://evil.example/x.js');"), /Importing code from a URL is not allowed/);
+  await assert.rejects(build("import x from 'gh/someone/repo';"), /is not an npm package/);
+  // A specifier that would close the import map's <script> tag is refused.
+  await assert.rejects(build("import x from '</script><meta http-equiv=refresh content=0>';"), /not a valid npm package name/);
+  // Normal packages, subpaths and scoped packages still build.
+  const { html } = await build("import { FaBolt } from 'react-icons/fa';\nimport { BoltIcon } from '@heroicons/react/24/solid';\nconsole.log(FaBolt, BoltIcon);");
+  assert.match(html, /"react-icons\/fa":"https:\/\/esm\.sh\/\*react-icons\/fa"/);
+  assert.match(html, /"@heroicons\/react\/24\/solid"/);
 });
 
 test('pMap respects concurrency and keeps order', async () => {

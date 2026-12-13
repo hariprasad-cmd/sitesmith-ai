@@ -91,6 +91,13 @@ const RULES = [
       if (!isTrustedUrl(m[1])) add('high', 'external-script', m.index, `Loads a script from an untrusted site (${m[1].slice(0, 60)}).`, 'Remove it or use an npm package instead.');
     }
     for (const m of matches(code, /(?:href|src|action)\s*=\s*\{?\s*['"`]\s*javascript:/i)) add('high', 'javascript-url', m.index, 'A javascript: link runs code when clicked, a common XSS trick.', 'Use an onClick handler instead.');
+    // import x from '//host/x.js' and import('https://...') load code this scan never sees.
+    for (const m of matches(code, /\b(?:from|import)\s*\(?\s*['"`]\s*(?:[a-z][a-z0-9+.-]*:|\/\/)([^'"`]*)/i)) {
+      add('high', 'url-import', m.index, `Imports code straight from a URL (${m[0].slice(0, 60)}).`, 'Use a normal npm package name.');
+    }
+    for (const m of matches(code, /\bimport\s*\(\s*(?!['"`])/)) {
+      add('high', 'dynamic-import', m.index, 'import() is called with a computed value, so it could load code from anywhere.', 'Import modules statically at the top of the file.');
+    }
   },
   // --- Sending data away / phishing ---
   (code, add) => {
